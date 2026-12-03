@@ -69,7 +69,7 @@ const fresh = () => ({
   mode: 'solo', tab: 'discover', cat: 'Todo', dur: 'any', showSeen: false, limit: 24, lib: 'saved',
   p: [defP('Yo'), defP('Mi novia')], seen: {}, saved: {}, custom: {},
   lists: [{ id: 1, name: 'Mi maratón', items: [] }], active: 1, start: '20:00', gap: 10, prep: {},
-  wheel: { pool: 'rec', n: 8, keys: [] }, tmdb: ''
+  wheel: { pool: 'rec', n: 8, keys: [] }, tmdb: '', hidden: {}
 });
 let S;
 try { S = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY) || 'null') || {}); } catch (e) { S = fresh(); }
@@ -249,65 +249,68 @@ function passes(it) {
   if (S.dur === 'mid' && len && (it.movie ? len > 140 : len > 4)) return false;
   return true;
 }
-const rank = list => list.filter(it => passes(it) && !vetoed(it)).map(scoresFor).sort((a, b) => b.total - a.total || (b.it.rating || 0) - (a.it.rating || 0));
+const rank = list => list.filter(it => passes(it) && !vetoed(it) && !S.hidden[it.key]).map(scoresFor).sort((a, b) => b.total - a.total || (b.it.rating || 0) - (a.it.rating || 0));
 
 /* ---------- vistas: piezas ---------- */
 const itemMin = (it, eps) => it.movie ? (it.len || MEDIA[it.key] && MEDIA[it.key].min || 110) : (eps || 2) * (it.epMin || (MEDIA[it.key] && MEDIA[it.key].min) || 45);
 function lenTxt(it) { if (it.movie) return it.len ? fmtDur(it.len) : ''; return it.mini ? 'Miniserie' : it.len ? it.len + (it.len === 1 ? ' temporada' : ' temporadas') : ''; }
-function metaTxt(it) { return [it.movie ? 'Película' : (it.anime ? 'Anime' : 'Serie'), dispYear(it) || '', lenTxt(it)].filter(Boolean).join(' · '); }
+function metaHtml(it) {
+  const y = dispYear(it), l = lenTxt(it);
+  return `<span>${it.movie ? 'Película' : (it.anime ? 'Anime' : 'Serie')}</span>${y ? `<b>${y}</b>` : ''}${l ? `<b>${l}</b>` : ''}`;
+}
 function posterHtml(it, big) {
   const u = big ? bigUrl(it) : posterUrl(it), h = gInfo(it.genres[0]).h;
   return `<div class="poster${u ? ' has' : ''}" data-pk="${esc(it.key)}"${big ? ' data-big="1"' : ''} style="--h:${h};${u ? `background-image:url('${cssu(u)}')` : ''}"><span class="pf">${gInfo(it.genres[0]).em}</span><span class="pt">${esc(it.title)}</span></div>`;
 }
 const inPlan = k => L().items.some(x => x.k === k);
-function tile(r, i, opts = {}) {
-  const { it, sc, total } = r, two = sc.length === 2;
-  return `<article class="tile" data-act="open" data-k="${esc(it.key)}" style="--i:${Math.min(i, 20)}">
-    <div style="position:relative">${posterHtml(it)}
-      <span class="badge${opts.top ? ' top' : ''}">${total}%</span>
-      ${allSeen(it.key) ? `<span class="seenmark">${ic('check', 'sm')}</span>` : ''}
+function tile(r, i) {
+  const { it, sc, total } = r, two = sc.length === 2, k = esc(it.key), hid = !!S.hidden[it.key];
+  return `<article class="tile" data-act="open" data-k="${k}" style="--i:${Math.min(i, 20)}">
+    <div class="pw">${posterHtml(it)}
+      <span class="badge">${total}<small>%</small></span>
+      ${allSeen(it.key) ? `<span class="seenmark" title="Ya la viste">${ic('check', 'sm')}</span>` : ''}
+      <div class="peek"><span>${esc(it.syn || '')}</span></div>
       <div class="qa">
-        <button data-act="plan-add" data-k="${esc(it.key)}" class="${inPlan(it.key) ? 'on' : ''}" aria-label="Añadir al maratón">${ic(inPlan(it.key) ? 'check' : 'plus', 'sm')}</button>
-        <button data-act="save" data-k="${esc(it.key)}" class="${S.saved[it.key] ? 'on' : ''}" aria-label="Guardar">${ic('bookmark', 'sm')}</button>
+        <button data-act="plan-add" data-k="${k}" class="${inPlan(it.key) ? 'on' : ''}" title="${inPlan(it.key) ? 'Ya está en el maratón' : 'Añadir al maratón'}" aria-label="Añadir al maratón">${ic(inPlan(it.key) ? 'check' : 'plus', 'sm')}</button>
+        <button data-act="save" data-k="${k}" class="${S.saved[it.key] ? 'on' : ''}" title="Guardar para después" aria-label="Guardar">${ic('bookmark', 'sm')}</button>
+        <button data-act="${hid ? 'unhide' : 'hide'}" data-k="${k}" title="${hid ? 'Volver a mostrar' : 'No me interesa'}" aria-label="${hid ? 'Volver a mostrar' : 'No me interesa'}">${ic(hid ? 'shuffle' : 'x', 'sm')}</button>
       </div></div>
-    <h3>${esc(it.title)}</h3><div class="m">${esc(metaTxt(it))}</div>
-    ${two ? `<div class="pairline"><b>${esc(S.p[0].name)} ${sc[0]}</b><b>${esc(S.p[1].name)} ${sc[1]}</b></div>` : ''}
+    <h3>${esc(it.title)}</h3><div class="meta">${metaHtml(it)}</div>
+    ${two ? `<div class="pairline"><span>${esc(S.p[0].name)} ${sc[0]}</span><span>${esc(S.p[1].name)} ${sc[1]}</span></div>` : ''}
   </article>`;
 }
-const gridHtml = (rs, opts) => rs.length ? `<div class="grid">${rs.map((r, i) => tile(r, i, i === 0 && opts && opts.topFirst ? { top: 1 } : {})).join('')}</div>` : '';
+const gridHtml = rs => rs.length ? `<div class="grid">${rs.map((r, i) => tile(r, i)).join('')}</div>` : '';
 
 /* ---------- vistas ---------- */
 function viewDiscover() {
   const ranked = rank(CAT), pool = ranked.filter(r => S.showSeen || !allSeen(r.it.key));
   const hero = pool[0], two = idxs().length === 2;
+  const catOpts = [['Todo', 'cualquier cosa'], ['Películas', 'una película'], ['Series', 'una serie'], ['Anime', 'un anime'], ['Documentales', 'un documental']];
+  const durOpts = [['any', 'lo que sea'], ['short', 'algo corto'], ['mid', 'una función normal']];
+  const sel = (name, opts, cur, label) => `<select data-chg="${name}" aria-label="${label}">${opts.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
   const moodRow = Object.keys(MOODS).map(m => `<button class="chip ${idxs().every(i => S.p[i].moods.includes(m)) ? 'on' : ''}" data-act="mood-today" data-m="${m}">${m}</button>`).join('');
-  const cats = CATS.map(c => `<button class="chip ${S.cat === c ? 'on' : ''}" data-act="cat" data-v="${c}">${c}</button>`).join('');
-  let h = '';
+  let h = `<p class="today">${two ? 'Esta noche queremos' : 'Esta noche quiero'} ver ${sel('cat', catOpts, S.cat, 'Qué quieres ver')} <span class="rest">que dure</span> ${sel('dur', durOpts, S.dur, 'Duración')}<span class="rest">, con ganas de</span></p>
+    <div class="scroll-x">${moodRow}</div>`;
+  if (idxs().every(i => !hasPrefs(S.p[i]))) h += `<div class="nudge"><span><b>Todavía no sé qué te gusta.</b> Marca tus géneros favoritos y el porcentaje de cada título se ajusta a ti${two ? ' y a tu pareja' : ''}.</span><button class="btn sm" data-act="prefs">Elegir géneros</button></div>`;
   if (hero) {
-    const it = hero.it, g = gInfo(it.genres[0]);
-    h += `<section class="hero" style="--h:${g.h}"><div class="bgc"></div><div class="bg" data-bk="${esc(it.key)}"></div><div class="in">
-      ${posterHtml(it)}<div class="tx"><div class="eyebrow">${two ? `Mejor plan para ${esc(S.p[0].name)} y ${esc(S.p[1].name)}` : 'Tu mejor opción hoy'} · ${hero.total}%</div>
-      <h1>${esc(it.title)}</h1><div class="meta">${esc(metaTxt(it))}${it.rating ? ' · ★ ' + it.rating.toFixed(1) : ''} · ${it.genres.join(', ')}</div>
+    const it = hero.it;
+    h += `<section class="marquee" style="margin-top:22px"><div class="bg" data-bk="${esc(it.key)}"></div><div class="in">
+      ${posterHtml(it)}<div><div class="kicker">${two ? `La mejor opción para ${esc(S.p[0].name)} y ${esc(S.p[1].name)}` : 'La mejor opción para hoy'}, ${hero.total}% de match</div>
+      <h1>${esc(it.title)}</h1><div class="meta">${metaHtml(it)}${it.rating ? `<b>★ ${it.rating.toFixed(1)}</b>` : ''}<b>${it.genres.join(', ')}</b></div>
       <p class="syn">${esc(it.syn)}</p>
-      <div class="row"><button class="btn" data-act="open" data-k="${esc(it.key)}">${ic('film')} Ver detalles</button>
-      <button class="btn ghost" data-act="plan-add" data-k="${esc(it.key)}">${ic(inPlan(it.key) ? 'check' : 'plus')} ${inPlan(it.key) ? 'En tu maratón' : 'Al maratón'}</button>
-      <button class="btn ghost" data-act="go-wheel">${ic('wheel')} Probar la ruleta</button></div></div></div></section>`;
+      <div class="row"><button class="btn" data-act="open" data-k="${esc(it.key)}">Ver detalles</button>
+      <button class="btn ghost" data-act="plan-add" data-k="${esc(it.key)}">${ic(inPlan(it.key) ? 'check' : 'plus', 'sm')} ${inPlan(it.key) ? 'En tu maratón' : 'Al maratón'}</button>
+      <button class="btn ghost" data-act="go-wheel">${ic('wheel', 'sm')} Dejarlo al azar</button></div></div></div></section>`;
   }
-  h += `<h2 class="sec">Ajusta tu día <small>${two ? 'aplica para los dos' : ''}</small></h2>
-    <div class="scroll-x">${cats}</div>
-    <div class="scroll-x">${moodRow}</div>
-    <div class="chips" style="margin:6px 0 4px;align-items:center">
-      <select class="sel" data-chg="dur" aria-label="Duración"><option value="any"${S.dur === 'any' ? ' selected' : ''}>Cualquier duración</option><option value="short"${S.dur === 'short' ? ' selected' : ''}>Corta (peli ≤105 min · serie ≤2 temp.)</option><option value="mid"${S.dur === 'mid' ? ' selected' : ''}>Media (peli ≤140 min · serie ≤4 temp.)</option></select>
-      <button class="chip ${S.showSeen ? 'on' : ''}" data-act="toggle-seen">Mostrar ya vistas</button></div>
-    <h2 class="sec">Recomendadas <small>${pool.length} títulos</small></h2>`;
+  h += `<h2 class="sec">Más para esta noche <small>${Math.max(0, pool.length - 1)} títulos</small><button class="chip ${S.showSeen ? 'on' : ''}" data-act="toggle-seen">Incluir las que ya vi</button></h2>`;
   const show = pool.slice(hero ? 1 : 0, S.limit);
-  h += show.length ? gridHtml(show) : `<div class="empty"><b>No hay nada con estos filtros</b>Quita algún “ni de broma” en Gustos o cambia la categoría.</div>`;
-  if (pool.length > S.limit) h += `<p style="text-align:center;margin-top:18px"><button class="btn ghost" data-act="more">Ver más títulos</button></p>`;
+  h += show.length ? gridHtml(show) : `<div class="empty"><b>Nada con esta combinación</b>Cambia el formato o la duración, o quita algún “ni de broma” en Gustos.</div>`;
+  if (pool.length > S.limit) h += `<p style="text-align:center;margin-top:24px"><button class="btn ghost" data-act="more">Ver más títulos</button></p>`;
   return h;
 }
 
 /* --- ruleta --- */
-let wheelRot = -Math.PI / 2, spinning = false, wheelWin = null;
+let wheelRot = -Math.PI / 2, spinning = false, wheelWin = null, bulbT = 0;
 const wheelItems = () => S.wheel.keys.map(byKey).filter(Boolean);
 function refill() {
   const w = S.wheel; let pool;
@@ -318,53 +321,62 @@ function refill() {
   w.keys = shuffle(pool).slice(0, w.n); wheelWin = null;
 }
 function viewWheel() {
-  const w = S.wheel, items = wheelItems();
-  if (!items.length && !w._init) { w._init = 1; refill(); }
+  const w = S.wheel;
+  if (!w.keys.length && !w._init) { w._init = 1; refill(); }
   const cur = wheelItems();
-  const pools = [['rec', 'Recomendadas'], ['saved', 'Guardadas'], ['plan', 'Mi maratón'], ['all', 'Todo con mis filtros']];
+  const pools = [['rec', 'Mis recomendadas'], ['saved', 'Guardadas'], ['plan', 'Mi maratón'], ['all', 'Todo el catálogo']];
   const res = wheelWin && byKey(wheelWin) ? resultHtml(byKey(wheelWin)) : '';
-  return `<h2 class="sec" style="margin-top:6px">Ruleta <small>deja que el azar decida</small></h2>
+  return `<h2 class="sec first">Ruleta <small>Si no se deciden, que decida el azar.</small></h2>
   <div class="wheel-grid"><div>
-    <div class="wheel-box"><div class="pointer" id="pointer"></div><canvas id="wheel"></canvas><button class="hub" id="hub" data-act="spin" ${spinning || cur.length < 2 ? 'disabled' : ''}>GIRAR</button></div>
+    <div class="wheel-box"><div class="pointer" id="pointer"></div><canvas id="wheel" aria-label="Ruleta de títulos"></canvas><button class="hub" id="hub" data-act="spin" ${spinning || cur.length < 2 ? 'disabled' : ''}>GIRAR</button></div>
     <div id="res">${res}</div></div>
   <div>
-    <div class="panel-box"><h3>De dónde salen</h3><div class="chips">${pools.map(([v, t]) => `<button class="chip ${w.pool === v ? 'on' : ''}" data-act="pool" data-v="${v}">${t}</button>`).join('')}</div>
-      <div style="display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap"><span class="muted">Opciones en la ruleta</span>
-      <div class="stepper"><button data-act="wn" data-d="-1" aria-label="Menos">−</button><b>${w.n}</b><button data-act="wn" data-d="1" aria-label="Más">+</button></div>
+    <div class="group"><h3>De dónde salen los títulos</h3><div class="chips">${pools.map(([v, t]) => `<button class="chip ${w.pool === v ? 'on' : ''}" data-act="pool" data-v="${v}">${t}</button>`).join('')}</div>
+      <div class="row" style="align-items:center;margin-top:16px"><span>Cuántas opciones</span>
+      <div class="stepper"><button data-act="wn" data-d="-1" aria-label="Menos opciones">−</button><b>${w.n}</b><button data-act="wn" data-d="1" aria-label="Más opciones">+</button></div>
       <button class="btn ghost sm" data-act="shuffle">${ic('shuffle', 'sm')} Mezclar</button></div></div>
-    <div class="panel-box"><h3>En la ruleta (${cur.length})</h3>
-      ${cur.length ? `<div class="chips">${cur.map(it => `<span class="slice"><span title="${esc(it.title)}">${esc(it.title)}</span><button data-act="slice-del" data-k="${esc(it.key)}" aria-label="Quitar">${ic('x', 'sm')}</button></span>`).join('')}</div>`
-      : `<div class="muted">Aquí no hay títulos todavía. ${w.pool === 'saved' ? 'Guarda algunos con el marcador.' : w.pool === 'plan' ? 'Añade títulos a tu maratón.' : 'Prueba “Mezclar”.'}</div>`}
-      <p class="hint">Quita los que no quieras y vuelve a girar. Para añadir uno concreto, ábrelo y toca “A la ruleta”.</p></div>
+    <div class="group"><h3>En la ruleta ahora (${cur.length})</h3>
+      ${cur.length ? `<div class="chips">${cur.map(it => `<span class="slice"><span title="${esc(it.title)}">${esc(it.title)}</span><button data-act="slice-del" data-k="${esc(it.key)}" aria-label="Quitar ${esc(it.title)}">${ic('x', 'sm')}</button></span>`).join('')}</div>`
+      : `<div class="muted">${w.pool === 'saved' ? 'No guardaste nada todavía. Usa el marcador en cualquier póster.' : w.pool === 'plan' ? 'Tu maratón está vacío. Añade títulos con el botón +.' : 'No hay títulos con tus filtros actuales.'}</div>`}
+      <p class="hint">Quita los que no quieras antes de girar. Para meter uno concreto, ábrelo y elige “A la ruleta”.</p></div>
   </div></div>`;
 }
 function resultHtml(it) {
   const { total, sc } = scoresFor(it);
-  return `<div class="result">${posterHtml(it)}<div><div class="eyebrow">La ruleta eligió</div><h3>${esc(it.title)}</h3>
-    <div class="muted" style="font-size:13px">${esc(metaTxt(it))} · ${total}% de match${sc.length === 2 ? ` (${esc(S.p[0].name)} ${sc[0]} · ${esc(S.p[1].name)} ${sc[1]})` : ''}</div>
+  return `<div class="result">${posterHtml(it)}<div><div class="kicker">Esta noche toca</div><h3>${esc(it.title)}</h3>
+    <div class="meta">${metaHtml(it)}<b>${total}% de match</b>${sc.length === 2 ? `<b>${esc(S.p[0].name)} ${sc[0]}, ${esc(S.p[1].name)} ${sc[1]}</b>` : ''}</div>
     <div class="row"><button class="btn sm" data-act="plan-add" data-k="${esc(it.key)}">${ic(inPlan(it.key) ? 'check' : 'plus', 'sm')} ${inPlan(it.key) ? 'En el maratón' : 'Al maratón'}</button>
     <button class="btn ghost sm" data-act="open" data-k="${esc(it.key)}">Detalles</button>
     <button class="btn ghost sm" data-act="slice-del" data-k="${esc(it.key)}">Descartar</button></div></div></div>`;
 }
+const WCOL = [['#ff6b4a', '#1c1600'], ['#ffd23f', '#1c1600'], ['#58e6b8', '#0a1033'], ['#8fb0ff', '#0a1033'], ['#ff93d0', '#1c1600'], ['#ffffff', '#0a1033']];
 function drawWheel() {
   const c = $('#wheel'); if (!c) return;
   const items = wheelItems(), dpr = Math.min(window.devicePixelRatio || 1, 2), s = c.clientWidth || 400;
   c.width = c.height = Math.round(s * dpr);
   const g = c.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, s, s);
-  const R = s / 2 - 8, cx = s / 2, cy = s / 2, n = items.length;
-  g.beginPath(); g.arc(cx, cy, R + 5, 0, 7); g.fillStyle = '#f2a93b'; g.fill();
-  if (!n) { g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = '#1b1626'; g.fill(); g.fillStyle = '#9d95b0'; g.font = '600 15px system-ui'; g.textAlign = 'center'; g.fillText('Sin títulos', cx, cy + 60); return; }
+  const cs = getComputedStyle(document.body), deep = cs.getPropertyValue('--deep').trim() || '#0a1033';
+  const cx = s / 2, cy = s / 2, ring = s / 2 - 2, R = s / 2 - Math.max(26, s * .06), n = items.length;
+  g.beginPath(); g.arc(cx, cy, ring, 0, 7); g.fillStyle = deep; g.fill();
+  const NB = 28; // bombillas del marco
+  for (let i = 0; i < NB; i++) {
+    const a = i * 2 * Math.PI / NB, x = cx + (ring - 11) * Math.cos(a), y = cy + (ring - 11) * Math.sin(a), on = (i + bulbT) % 2 === 0;
+    g.beginPath(); g.arc(x, y, Math.max(4, s * .0115), 0, 7);
+    g.shadowColor = on ? '#ffd23f' : 'transparent'; g.shadowBlur = on ? 10 : 0; g.fillStyle = on ? '#ffd23f' : '#6b5f2a'; g.fill(); g.shadowBlur = 0;
+  }
+  if (!n) { g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = '#17226a'; g.fill(); g.fillStyle = '#a3aee6'; g.font = '600 16px system-ui'; g.textAlign = 'center'; g.fillText('Sin títulos', cx, cy + s * .2); return; }
   const a = 2 * Math.PI / n;
   items.forEach((it, i) => {
-    const st = wheelRot + i * a, h = gInfo(it.genres[0]).h;
-    g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R, st, st + a); g.closePath();
-    g.fillStyle = `hsl(${h} ${i % 2 ? 46 : 55}% ${i % 2 ? 25 : 32}%)`; g.fill();
-    g.strokeStyle = '#0d0b11'; g.lineWidth = 2; g.stroke();
-    g.save(); g.translate(cx, cy); g.rotate(st + a / 2); g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
-    const fs = Math.max(11, Math.min(17, s / (n > 8 ? 26 : 22))); g.font = `700 ${fs}px system-ui,sans-serif`;
-    const max = R * .6; let t = it.title; while (g.measureText(t).width > max && t.length > 4) t = t.slice(0, -2); if (t !== it.title) t = t.trimEnd() + '…';
+    const st = wheelRot + i * a, idx = (n > 1 && i === n - 1 && i % 5 === 0) ? 5 : i % 5, [bg, fg] = WCOL[idx];
+    g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R, st, st + a); g.closePath(); g.fillStyle = bg; g.fill();
+    g.strokeStyle = deep; g.lineWidth = 3; g.stroke();
+    g.save(); g.translate(cx, cy); g.rotate(st + a / 2); g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillStyle = fg;
+    const fs = Math.max(13, Math.min(22, s / (n > 8 ? 22 : 18)));
+    g.font = `800 ${fs}px "Bricolage Grotesque","Arial Narrow",system-ui,sans-serif`; if ('fontStretch' in g) g.fontStretch = 'condensed';
+    const max = R * .62; let t = it.title.toUpperCase(); while (g.measureText(t).width > max && t.length > 4) t = t.slice(0, -2); if (t !== it.title.toUpperCase()) t = t.trimEnd() + '…';
     g.fillText(t, R - 16, 0); g.restore();
   });
+  g.beginPath(); g.arc(cx, cy, R, 0, 7); g.strokeStyle = deep; g.lineWidth = 4; g.stroke();
 }
 function spin() {
   const items = wheelItems(); if (spinning) return;
@@ -376,7 +388,8 @@ function spin() {
   const start = wheelRot, dur = 4800 + Math.random() * 1400, t0 = performance.now(); let last = -1;
   const idxAt = r => ((Math.floor((-Math.PI / 2 - r) / a) % n) + n) % n;
   (function frame(t) {
-    const p = Math.min(1, (t - t0) / dur); wheelRot = start + delta * (1 - Math.pow(1 - p, 4)); drawWheel();
+    const p = Math.min(1, (t - t0) / dur); wheelRot = start + delta * (1 - Math.pow(1 - p, 4));
+    bulbT = Math.floor((t - t0) / (p < .8 ? 70 : 160)) % 2; drawWheel();
     const i = idxAt(wheelRot); if (i !== last) { last = i; const pt = $('#pointer'); if (pt) { pt.classList.remove('tick'); void pt.offsetWidth; pt.classList.add('tick'); } if (navigator.vibrate) navigator.vibrate(5); }
     if (p < 1) return requestAnimationFrame(frame);
     spinning = false; wheelWin = items[idxAt(wheelRot)].key; render(); confetti(); if (navigator.vibrate) navigator.vibrate([30, 40, 70]);
@@ -386,7 +399,8 @@ function spin() {
 function confetti() {
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
   const c = $('#confetti'); c.width = innerWidth; c.height = innerHeight; const g = c.getContext('2d');
-  const ps = Array.from({ length: 150 }, () => ({ x: innerWidth / 2 + (Math.random() - .5) * 240, y: innerHeight * .45, vx: (Math.random() - .5) * 15, vy: -Math.random() * 15 - 3, r: Math.random() * 6 + 3, c: `hsl(${Math.random() * 360} 90% 60%)`, rot: Math.random() * 6, vr: (Math.random() - .5) * .4 }));
+  const cols = ['#ffd23f', '#ff6b4a', '#58e6b8', '#8fb0ff', '#ff93d0', '#ffffff'];
+  const ps = Array.from({ length: 150 }, () => ({ x: innerWidth / 2 + (Math.random() - .5) * 240, y: innerHeight * .45, vx: (Math.random() - .5) * 15, vy: -Math.random() * 15 - 3, r: Math.random() * 6 + 3, c: cols[Math.random() * cols.length | 0], rot: Math.random() * 6, vr: (Math.random() - .5) * .4 }));
   const t0 = performance.now(); let prev = t0; (function loop(t) {
     const k = Math.min(3, (t - prev) / 16.7); prev = t; // normaliza por tiempo real
     g.clearRect(0, 0, c.width, c.height);
@@ -401,74 +415,73 @@ function planCalc(l) {
   const total = rows.reduce((a, r) => a + r.d, 0) + Math.max(0, rows.length - 1) * S.gap;
   return { rows, total, end: rows.length ? rows[rows.length - 1].e : toMin(S.start) };
 }
-const PREP = ['Palomitas y snacks', 'Bebidas', 'Mantas y cojines', 'Celulares en silencio', 'Luces bajas', 'Descanso cada 2 horas'];
+const PREP = ['Palomitas y snacks', 'Bebidas', 'Mantas y cojines', 'Celulares en silencio', 'Luces bajas', 'Pausa cada 2 horas'];
 function viewPlan() {
   const l = L(), { rows, total, end } = planCalc(l), two = idxs().length === 2;
   const sug = rank(CAT).filter(r => !allSeen(r.it.key) && !inPlan(r.it.key)).slice(0, 10);
-  const hrs = [2, 4, 6, 8, 10];
-  let h = `<h2 class="sec" style="margin-top:6px">Maratón <small>arma tu día de películas y series</small></h2>
-  <div class="plan-head"><div class="scroll-x" style="flex:1;min-width:0">${S.lists.map(x => `<button class="chip ${x.id === l.id ? 'on' : ''}" data-act="listsel" data-id="${x.id}">${esc(x.name)}${x.items.length ? ` · ${x.items.length}` : ''}</button>`).join('')}
-    <button class="chip" data-act="list-new">${ic('plus', 'sm')} Nueva</button></div>
-    <button class="mini" data-act="list-rename" aria-label="Renombrar">${ic('edit', 'sm')}</button>
-    <button class="mini del" data-act="list-del" aria-label="Eliminar lista">${ic('trash', 'sm')}</button></div>
+  let h = `<h2 class="sec first">Maratón <small>Arma la función del día y mira a qué hora termina.</small></h2>
+  <div class="plan-head"><div class="scroll-x" style="flex:1;min-width:0">${S.lists.map(x => `<button class="chip ${x.id === l.id ? 'on' : ''}" data-act="listsel" data-id="${x.id}">${esc(x.name)}${x.items.length ? ` (${x.items.length})` : ''}</button>`).join('')}
+    <button class="chip" data-act="list-new">${ic('plus', 'sm')} Nueva lista</button></div>
+    <button class="mini" data-act="list-rename" title="Renombrar" aria-label="Renombrar lista">${ic('edit', 'sm')}</button>
+    <button class="mini del" data-act="list-del" title="Eliminar lista" aria-label="Eliminar lista">${ic('trash', 'sm')}</button></div>
   <div class="stats">
-    <div class="stat"><small>Empiezan a las</small><input type="time" value="${esc(S.start)}" data-chg="start"></div>
-    <div class="stat"><small>Descanso entre títulos</small><select data-chg="gap">${[0, 5, 10, 15, 20, 30].map(v => `<option value="${v}"${S.gap === v ? ' selected' : ''}>${v} min</option>`).join('')}</select></div>
-    <div class="stat"><small>Duración total</small><b>${rows.length ? fmtDur(total) : '—'}</b></div>
-    <div class="stat"><small>Terminan a las</small><b>${rows.length ? clock(end) : '—'}</b></div></div>
-  <div class="panel-box"><h3>Armar por tiempo disponible${two ? ' (para los dos)' : ''}</h3>
-    <div class="chips">${hrs.map(x => `<button class="chip" data-act="autofill" data-h="${x}">${x} horas</button>`).join('')}<button class="chip" data-act="plan-clear">${ic('trash', 'sm')} Vaciar</button></div>
-    <p class="hint">Llena la lista con lo mejor para tus gustos y el estado de ánimo de hoy, sin repetir género más de 2 veces.</p></div>`;
-  if (!rows.length) h += `<div class="empty"><b>Tu maratón está vacío</b>Añade títulos con el botón + de cualquier tarjeta, desde la búsqueda, la ruleta, o usa “Armar por tiempo”.</div>`;
+    <div class="stat"><small>Empieza a las</small><input type="time" value="${esc(S.start)}" data-chg="start" aria-label="Hora de inicio"></div>
+    <div class="stat"><small>Descanso entre títulos</small><select data-chg="gap" aria-label="Descanso">${[0, 5, 10, 15, 20, 30].map(v => `<option value="${v}"${S.gap === v ? ' selected' : ''}>${v} min</option>`).join('')}</select></div>
+    <div class="stat"><small>Dura en total</small><b>${rows.length ? fmtDur(total) : 'nada aún'}</b></div>
+    <div class="stat"><small>Termina a las</small><b>${rows.length ? clock(end) : '--:--'}</b></div></div>
+  <div class="group"><h3>${two ? '¿Cuánto tiempo tienen?' : '¿Cuánto tiempo tienes?'}</h3>
+    <div class="chips">${[2, 4, 6, 8, 10].map(x => `<button class="chip" data-act="autofill" data-h="${x}">${x} horas</button>`).join('')}<button class="chip" data-act="plan-clear">${ic('trash', 'sm')} Vaciar lista</button></div>
+    <p class="hint">Lleno la lista con lo que mejor encaja con ${two ? 'los dos' : 'tus gustos'} y las ganas de hoy, sin repetir el mismo género más de dos veces.</p></div>`;
+  if (!rows.length) h += `<div class="empty"><b>Tu maratón está vacío</b>Toca + en cualquier póster, pide una ruleta con tu lista, o dime cuánto tiempo tienes y lo armo yo.</div>`;
   else {
-    h += `<div class="rows anim-rows">${rows.map((r, i) => `<div class="prow" style="--i:${i}">
-      <div class="n">${i + 1}</div>${posterHtml(r.it)}
-      <div class="info" data-act="open" data-k="${esc(r.it.key)}"><h4>${esc(r.it.title)}</h4>
-        <div class="when"><b>${clock(r.s)}</b> → <b>${clock(r.e)}</b> · ${fmtDur(r.d)}${r.it.movie ? '' : ''}</div>
-        ${r.it.movie ? '' : `<div class="eps" data-noopen>Episodios <button data-act="eps" data-i="${i}" data-d="-1" aria-label="Menos">−</button><b>${r.x.eps}</b><button data-act="eps" data-i="${i}" data-d="1" aria-label="Más">+</button> <span>· ${r.it.epMin || 45} min c/u</span></div>`}</div>
-      <div class="ctl"><button class="mini" data-act="mv" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir">${ic('up', 'sm')}</button>
-        <button class="mini" data-act="mv" data-i="${i}" data-d="1" ${i === rows.length - 1 ? 'disabled' : ''} aria-label="Bajar">${ic('down', 'sm')}</button>
-        <button class="mini ${allSeen(r.it.key) ? 'on' : ''}" data-act="${allSeen(r.it.key) ? 'unseen' : 'seen'}" data-k="${esc(r.it.key)}" aria-label="Marcar vista">${ic('check', 'sm')}</button>
-        <button class="mini del" data-act="rm" data-i="${i}" aria-label="Quitar">${ic('x', 'sm')}</button></div></div>`).join('')}</div>
-      <div class="chips" style="margin-top:14px"><button class="btn" data-act="copy">${ic('copy')} Copiar plan</button>${navigator.share ? `<button class="btn ghost" data-act="share">${ic('share')} Compartir</button>` : ''}
-      <button class="btn ghost" data-act="plan-wheel">${ic('wheel')} Ruleta con mi maratón</button></div>`;
+    h += `<div class="rows">${rows.map((r, i) => `<div class="prow" style="--i:${i}">
+      <div class="stub"><b>${clock(r.s).slice(0, 5)}</b><small>hasta ${clock(r.e).slice(0, 5)}${r.e >= 1440 ? ' (día siguiente)' : ''}</small></div>
+      <div class="main">${posterHtml(r.it)}<div class="info" data-act="open" data-k="${esc(r.it.key)}"><h4>${esc(r.it.title)}</h4>
+        <div class="meta">${metaHtml(r.it)}<b>${fmtDur(r.d)}</b></div>
+        ${r.it.movie ? '' : `<div class="eps" data-noopen>Episodios <button data-act="eps" data-i="${i}" data-d="-1" aria-label="Un episodio menos">−</button><b>${r.x.eps}</b><button data-act="eps" data-i="${i}" data-d="1" aria-label="Un episodio más">+</button> de ${r.it.epMin || 45} min</div>`}</div></div>
+      <div class="ctl"><button class="mini" data-act="mv" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''} title="Subir" aria-label="Subir">${ic('up', 'sm')}</button>
+        <button class="mini" data-act="mv" data-i="${i}" data-d="1" ${i === rows.length - 1 ? 'disabled' : ''} title="Bajar" aria-label="Bajar">${ic('down', 'sm')}</button>
+        <button class="mini ${allSeen(r.it.key) ? 'on' : ''}" data-act="${allSeen(r.it.key) ? 'unseen' : 'seen'}" data-k="${esc(r.it.key)}" title="${allSeen(r.it.key) ? 'Ya la viste' : 'Marcar como vista'}" aria-label="Marcar como vista">${ic('check', 'sm')}</button>
+        <button class="mini del" data-act="rm" data-i="${i}" title="Quitar del maratón" aria-label="Quitar">${ic('x', 'sm')}</button></div></div>`).join('')}</div>
+      <div class="row" style="margin-top:18px"><button class="btn" data-act="copy">${ic('copy', 'sm')} Copiar plan</button>${navigator.share ? `<button class="btn ghost" data-act="share">${ic('share', 'sm')} Compartir</button>` : ''}
+      <button class="btn ghost" data-act="plan-wheel">${ic('wheel', 'sm')} Ruleta con mi maratón</button></div>`;
   }
-  if (sug.length) h += `<h2 class="sec">Sugeridas para tu maratón</h2><div class="grid">${sug.slice(0, 6).map((r, i) => tile(r, i)).join('')}</div>`;
-  h += `<h2 class="sec">Preparativos</h2><div class="panel-box">${PREP.map((t, i) => `<label class="check ${S.prep[i] ? 'done' : ''}"><input type="checkbox" data-chg="prep" data-i="${i}" ${S.prep[i] ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+  if (sug.length) h += `<h2 class="sec">Para sumar a la función</h2><div class="grid">${sug.slice(0, 6).map((r, i) => tile(r, i)).join('')}</div>`;
+  h += `<h2 class="sec">Antes de empezar</h2><div class="checks">${PREP.map((t, i) => `<label class="check ${S.prep[i] ? 'done' : ''}"><input type="checkbox" data-chg="prep" data-i="${i}" ${S.prep[i] ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
   return h;
 }
 function planText() {
   const l = L(), { rows, total, end } = planCalc(l);
-  return `${l.name} — ${clock(toMin(S.start))} a ${clock(end)} (${fmtDur(total)})\n` + rows.map((r, i) => `${i + 1}. ${clock(r.s)}  ${r.it.title}${r.it.movie ? '' : ` (${r.x.eps} ep.)`} · ${fmtDur(r.d)}`).join('\n') + '\n\nHecho con Marquesina';
+  return `${l.name}: de ${clock(toMin(S.start))} a ${clock(end)} (${fmtDur(total)})\n` + rows.map((r, i) => `${i + 1}. ${clock(r.s)}  ${r.it.title}${r.it.movie ? '' : ` (${r.x.eps} ep.)`}, ${fmtDur(r.d)}`).join('\n') + '\n\nHecho con Marquesina';
 }
 
 /* --- biblioteca --- */
 function viewLibrary() {
-  const subs = [['saved', 'Guardadas'], ['seen', 'Vistas'], ['liked', 'Me gustan']];
-  const keys = S.lib === 'saved' ? Object.keys(S.saved) : S.lib === 'seen' ? Object.keys(S.seen).filter(k => seenBy(k).length) : [...new Set(idxs().flatMap(i => S.p[i].liked))];
+  const subs = [['saved', 'Guardadas'], ['seen', 'Vistas'], ['liked', 'Me gustaron'], ['hidden', 'Ocultas']];
+  const keys = S.lib === 'saved' ? Object.keys(S.saved) : S.lib === 'seen' ? Object.keys(S.seen).filter(k => seenBy(k).length) : S.lib === 'hidden' ? Object.keys(S.hidden) : [...new Set(idxs().flatMap(i => S.p[i].liked))];
   const rs = keys.map(byKey).filter(Boolean).map(scoresFor);
-  const msg = { saved: 'Guarda títulos con el marcador para verlos aquí.', seen: 'Cuando marques algo como visto, aparecerá aquí.', liked: 'Dale 👍 a lo que te gustó para afinar las recomendaciones.' }[S.lib];
-  return `<h2 class="sec" style="margin-top:6px">Biblioteca</h2><div class="chips" style="margin-bottom:16px">${subs.map(([v, t]) => `<button class="chip ${S.lib === v ? 'on' : ''}" data-act="lib" data-v="${v}">${t}</button>`).join('')}</div>`
-    + (rs.length ? gridHtml(rs) : `<div class="empty"><b>Todavía no hay nada</b>${msg}</div>`);
+  const msg = { saved: 'Guarda títulos con el marcador para tenerlos aquí.', seen: 'Cuando marques algo como visto, aparece aquí.', liked: 'Dale “Me gusta” a lo que disfrutaste y afinas tus recomendaciones.', hidden: 'Los títulos que marcas con la X salen de tus recomendaciones y se guardan aquí.' }[S.lib];
+  return `<h2 class="sec first">Biblioteca</h2><div class="chips" style="margin-bottom:22px">${subs.map(([v, t]) => `<button class="chip ${S.lib === v ? 'on' : ''}" data-act="lib" data-v="${v}">${t}</button>`).join('')}</div>`
+    + (rs.length ? gridHtml(rs) : `<div class="empty"><b>Aquí no hay nada todavía</b>${msg}</div>`);
 }
 
 /* --- búsqueda --- */
 function viewSearch() {
   const q = SR.q.trim(), nq = norm(q);
   const local = CAT.filter(it => norm(it.title).includes(nq) || norm(ORIG[it.title] || '').includes(nq)).map(scoresFor);
-  let h = `<h2 class="sec" style="margin-top:6px">Resultados para “${esc(q)}”</h2>`;
-  if (local.length) h += `<h2 class="sec" style="font-size:17px">En el catálogo</h2>${gridHtml(local)}`;
-  h += `<h2 class="sec" style="font-size:17px">Desde internet ${SR.loading ? '<span class="spin"></span>' : ''}</h2>`;
+  let h = `<h2 class="sec first">Resultados para “${esc(q)}”</h2>`;
+  if (local.length) h += `<h2 class="sec" style="font-size:22px;margin-top:10px">Ya en Marquesina</h2>${gridHtml(local)}`;
+  h += `<h2 class="sec" style="font-size:22px">En internet ${SR.loading ? '<span class="spin"></span>' : ''}</h2>`;
   if (SR.err) h += `<div class="empty">${esc(SR.err)}</div>`;
-  else if (!SR.loading && !SR.ext.length) h += `<div class="empty"><b>Sin resultados</b>Prueba con otro nombre o escríbelo en inglés.</div>`;
+  else if (!SR.loading && !SR.ext.length) h += `<div class="empty"><b>No encontré nada</b>Prueba con otro nombre o escríbelo en inglés.</div>`;
   const ext = SR.ext.filter(e => !local.some(l => nn(l.it.title) === nn(e.title) || nn(ORIG[l.it.title] || '') === nn(e.title)));
   h += `<div class="reslist">${ext.map((it, i) => `<article class="res" style="--i:${i}">${posterHtml(it)}<div><h4>${esc(it.title)}</h4>
-    <div class="muted" style="font-size:12.5px">${esc(metaTxt(it))}${it.rating ? ' · ★ ' + it.rating.toFixed(1) : ''}</div>
+    <div class="meta">${metaHtml(it)}${it.rating ? `<b>★ ${it.rating.toFixed(1)}</b>` : ''}</div>
     <p>${esc(it.syn || 'Sin descripción disponible.')}</p>
-    <div class="row"><button class="btn sm" data-act="ext-open" data-k="${esc(it.key)}">Detalles</button>
-    <button class="btn ghost sm" data-act="ext-plan" data-k="${esc(it.key)}">${ic('plus', 'sm')} Maratón</button>
-    <button class="btn ghost sm" data-act="ext-save" data-k="${esc(it.key)}">${ic('bookmark', 'sm')}</button></div></div></article>`).join('')}</div>`;
-  if (!S.tmdb) h += `<p class="hint" style="margin-top:14px">Resultados de Wikipedia y TVMaze. Para fotos y datos más precisos, agrega una API key gratuita de TMDB en <a href="#" data-act="prefs" style="color:var(--gold)">Gustos → Ajustes</a>.</p>`;
+    <div class="row"><button class="btn sm" data-act="ext-open" data-k="${esc(it.key)}">Ver detalles</button>
+    <button class="btn ghost sm" data-act="ext-plan" data-k="${esc(it.key)}">${ic('plus', 'sm')} Al maratón</button>
+    <button class="btn ghost sm" data-act="ext-save" data-k="${esc(it.key)}" aria-label="Guardar">${ic('bookmark', 'sm')}</button></div></div></article>`).join('')}</div>`;
+  if (!S.tmdb) h += `<p class="hint" style="margin-top:18px">Resultados de Wikipedia y TVMaze. Para fotos y datos más precisos, agrega una clave gratuita de TMDB en <a href="#" data-act="prefs" style="color:var(--bulb)">Gustos, sección Ajustes</a>.</p>`;
   return h;
 }
 
@@ -481,7 +494,7 @@ function detailHtml(it) {
   const shared = two ? it.genres.filter(g => S.p[0].likes.includes(g) && S.p[1].likes.includes(g)) : [];
   return `<button class="close" data-act="close" aria-label="Cerrar">${ic('x')}</button>
   <div class="detail">${posterHtml(it, true)}<div>
-    <h2>${esc(it.title)}</h2><div class="meta">${esc(metaTxt(it))}${(it.rating || m.rating) ? ' · ★ ' + (it.rating || m.rating).toFixed(1) : ''}</div>
+    <h2>${esc(it.title)}</h2><div class="meta">${metaHtml(it)}${(it.rating || m.rating) ? `<b>★ ${(it.rating || m.rating).toFixed(1)}</b>` : ''}</div>
     <div class="tags">${it.anime ? '<span class="tag k">Anime</span>' : ''}${it.genres.map(g => `<span class="tag">${g}</span>`).join('')}${it.moods.slice(0, 3).map(x => `<span class="tag k">${x}</span>`).join('')}</div>
     <div class="match"><div><small>${two ? 'Match pareja' : 'Match'}</small><b>${total}%</b></div>${two ? sc.map((s, i) => `<div><small>${esc(S.p[i].name)}</small><b>${s}%</b></div>`).join('') : ''}</div>
     ${shared.length ? `<div class="src" style="color:var(--like)">Les gusta a los dos: ${shared.join(', ')}</div>` : ''}
@@ -497,7 +510,7 @@ function prefsHtml() {
   const two = idxs().length === 2;
   const col = i => {
     const p = S.p[i], c = i === 0 ? 'var(--blue)' : 'var(--pink)';
-    return `<div class="pc"><div class="ph"><span class="dot" style="background:${c}"></span><input value="${esc(p.name)}" data-chg="name" data-i="${i}" maxlength="20" aria-label="Nombre"></div>
+    return `<div class="pc p${i}"><div class="ph"><span class="dot" style="background:${c}"></span><input value="${esc(p.name)}" data-chg="name" data-i="${i}" maxlength="20" aria-label="Nombre"></div>
       <span class="lbl" style="margin-top:4px">Géneros</span><div class="chips">${Object.keys(GENRES).map(g => { const st = p.likes.includes(g) ? 'like' : p.vetos.includes(g) ? 'veto' : ''; return `<button class="chip ${st}" data-act="genre" data-p="${i}" data-g="${g}">${g}${st === 'like' ? ' ✓' : st === 'veto' ? ' ✕' : ''}</button>`; }).join('')}</div>
       <div class="hint">1 toque = me gusta · 2 = ni de broma (se excluye) · 3 = neutral</div>
       <span class="lbl">¿Qué ganas tienes hoy?</span><div class="chips">${Object.keys(MOODS).map(m => `<button class="chip ${p.moods.includes(m) ? 'on' : ''}" data-act="mood" data-p="${i}" data-m="${m}">${m}</button>`).join('')}</div></div>`;
@@ -530,6 +543,8 @@ function renderChrome() {
   $('#dtabs').innerHTML = TABS.map(([v, t, i]) => `<button class="${S.tab === v && SR.q.trim().length < 2 ? 'on' : ''}" data-act="tab" data-v="${v}">${ic(i, 'sm')}${t}${v === 'plan' && planN ? ` <small>(${planN})</small>` : ''}</button>`).join('');
   $('#btabs').innerHTML = TABS.map(([v, t, i]) => `<button class="${S.tab === v && SR.q.trim().length < 2 ? 'on' : ''}" data-act="tab" data-v="${v}">${ic(i)}<span>${t}${v === 'plan' && planN ? ' ' + planN : ''}</span></button>`).join('');
   $('#modeSeg').classList.toggle('couple', S.mode === 'pareja');
+  document.body.dataset.mode = S.mode;
+  const th = $('meta[name=theme-color]'); if (th) th.content = S.mode === 'pareja' ? '#270a2c' : '#0a1033';
   $$('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === S.mode));
   $('#prefsDot').classList.toggle('hide', idxs().every(i => hasPrefs(S.p[i])));
   $('#searchForm').classList.toggle('has', !!SR.q);
@@ -539,7 +554,7 @@ function render() {
   const view = $('#view');
   const html = searching ? viewSearch() : { discover: viewDiscover, wheel: viewWheel, plan: viewPlan, library: viewLibrary }[S.tab]();
   view.className = UI.anim ? 'view anim' : 'view';
-  view.innerHTML = html + `<footer class="foot">Marquesina · valoraciones aproximadas · fotos y textos de Wikipedia, TVMaze y TMDB</footer>`;
+  view.innerHTML = html + `<footer class="foot">Valoraciones aproximadas. Fotos y textos de Wikipedia, TVMaze y TMDB (este producto usa la API de TMDB pero no está avalado ni certificado por TMDB).</footer>`;
   UI.anim = false;
   renderChrome(); renderSheet();
   document.body.classList.toggle('lock', !!UI.sheet);
@@ -548,7 +563,12 @@ function render() {
 }
 
 /* ---------- eventos ---------- */
-function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), 2000); }
+let undoFn = null;
+function toast(t, undo) {
+  const e = $('#toast'); undoFn = undo || null;
+  e.innerHTML = `<span>${esc(t)}</span>${undo ? '<button data-act="undo">Deshacer</button>' : ''}`;
+  e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => { e.classList.remove('show'); undoFn = null; }, undo ? 5500 : 2000);
+}
 const toggle = (arr, v) => { const i = arr.indexOf(v); i < 0 ? arr.push(v) : arr.splice(i, 1); };
 function addPlan(k, quiet) {
   const it = byKey(k); if (!it) return; stash(it); const l = L();
@@ -599,8 +619,11 @@ document.addEventListener('click', e => {
     case 'list-new': { const n = prompt('Nombre del nuevo maratón', 'Maratón ' + (S.lists.length + 1)); if (n) { const id = Date.now(); S.lists.push({ id, name: n.trim().slice(0, 30), items: [] }); S.active = id; } break; }
     case 'list-rename': { const n = prompt('Nuevo nombre', L().name); if (n) L().name = n.trim().slice(0, 30); break; }
     case 'list-del': { if (confirm(`¿Eliminar “${L().name}”?`)) { S.lists = S.lists.filter(x => x.id !== L().id); if (!S.lists.length) S.lists = [{ id: 1, name: 'Mi maratón', items: [] }]; S.active = S.lists[0].id; } break; }
-    case 'plan-clear': L().items = []; break;
-    case 'rm': L().items.splice(i, 1); break;
+    case 'plan-clear': { const l = L(), old = l.items.slice(); if (!old.length) return; l.items = []; toast('Vacié ' + l.name, () => { l.items = old; save(); render(); }); break; }
+    case 'rm': { const l = L(), [gone] = l.items.splice(i, 1), at = i; if (gone) toast('Quité “' + (byKey(gone.k) || {}).title + '”', () => { l.items.splice(at, 0, gone); save(); render(); }); break; }
+    case 'hide': { const it = byKey(k); S.hidden[k] = 1; stash(it); toast('Ya no verás “' + it.title + '”', () => { delete S.hidden[k]; save(); render(); }); break; }
+    case 'unhide': delete S.hidden[k]; toast('Vuelve a aparecer en tus recomendaciones'); break;
+    case 'undo': if (undoFn) { const f = undoFn; undoFn = null; $('#toast').classList.remove('show'); f(); } return;
     case 'mv': { const it = L().items, j = i + d; if (j >= 0 && j < it.length) [it[i], it[j]] = [it[j], it[i]]; break; }
     case 'eps': { const x = L().items[i]; x.eps = Math.max(1, Math.min(30, (x.eps || 2) + d)); break; }
     case 'autofill': {
@@ -625,6 +648,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const t = e.target, c = t.dataset.chg; if (!c) return;
   if (c === 'dur') { S.dur = t.value; S.limit = 24; UI.anim = true; }
+  else if (c === 'cat') { S.cat = t.value; S.limit = 24; UI.anim = true; }
   else if (c === 'start') S.start = t.value || '20:00';
   else if (c === 'gap') S.gap = +t.value;
   else if (c === 'prep') S.prep[+t.dataset.i] = t.checked;
@@ -636,6 +660,15 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && UI.sheet) 
 $('#q').addEventListener('input', e => { SR.q = e.target.value; $('#searchForm').classList.toggle('has', !!SR.q); if (SR.q.trim().length < 2) { SR.ext = []; render(); } else runSearch(false); });
 $('#searchForm').addEventListener('submit', e => { e.preventDefault(); SR.q = $('#q').value; runSearch(true); $('#q').blur(); });
 window.addEventListener('resize', () => { if (S.tab === 'wheel') drawWheel(); });
+/* la barra superior se esconde al bajar y vuelve al subir */
+let lastY = 0;
+window.addEventListener('scroll', () => {
+  const y = window.scrollY, top = $('.top');
+  if (y > lastY + 6 && y > 140 && !UI.sheet) top.classList.add('away'); else if (y < lastY - 6 || y < 60) top.classList.remove('away');
+  lastY = y;
+}, { passive: true });
+/* las bombillas de la ruleta parpadean despacio mientras esperas */
+if (!matchMedia('(prefers-reduced-motion:reduce)').matches) setInterval(() => { if (!spinning && !document.hidden && $('#wheel')) { bulbT = (bulbT + 1) % 2; drawWheel(); } }, 600);
 
 /* ---------- arranque ---------- */
 $$('[data-ic]').forEach(el => el.innerHTML = ic(el.dataset.ic));

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0d0b11">
+<meta name="theme-color" content="#0a1033">
 <meta name="description" content="Marquesina: recomendador de películas y series para ver solo o en pareja, con ruleta y maratones.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -13,6 +13,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&display=swap">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -28,7 +31,7 @@
     <div class="seg" id="modeSeg" role="group" aria-label="Modo">
       <span class="pill"></span>
       <button data-act="mode" data-v="solo">Solo</button>
-      <button data-act="mode" data-v="pareja">En pareja</button>
+      <button data-act="mode" data-v="pareja"><span class="lg">En pareja</span><span class="sh2">Pareja</span></button>
     </div>
     <button class="icon-btn" data-act="prefs" aria-label="Mis gustos"><span data-ic="sliders"></span><i class="dotn" id="prefsDot"></i></button>
   </div>

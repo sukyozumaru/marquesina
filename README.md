@@ -5,6 +5,8 @@ Recomendador de películas y series para ver **solo** o **en pareja**. Con rulet
 ## Qué hace
 
 - **Solo / En pareja.** Cada persona marca géneros que le gustan (💚) o que no quiere ver (🚫), y su estado de ánimo del día. En pareja, el match combina a los dos con media armónica: gana lo que deja contentos a ambos, no lo que solo uno adora.
+- **Filtro en forma de frase.** “Esta noche quiero ver *una película* que dure *algo corto*, con ganas de…”: eliges formato, duración y ánimo sin menús escondidos.
+- **No me interesa.** La X en un póster saca el título de tus recomendaciones (con “Deshacer” y una lista de ocultas en la Biblioteca).
 - **Categorías y géneros.** Películas, series, anime y documentales; 17 géneros; 8 estados de ánimo (reír, adrenalina, pensar, romántico, miedo, emotivo, relax, aventura); filtro de duración.
 - **Búsqueda con fotos, descripción y año.** Escribe cualquier título: busca en el catálogo y en internet (Wikipedia en español para películas, TVMaze para series). Con una API key gratuita de TMDB, los resultados son más precisos y en español.
 - **Ruleta.** Elige de dónde salen los títulos (recomendadas, guardadas, tu maratón o todo con tus filtros), cuántas opciones, quita las que no quieras y gira.
