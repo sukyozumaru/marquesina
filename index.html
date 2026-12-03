@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0b11">
+<meta name="description" content="Marquesina: recomendador de películas y series para ver solo o en pareja, con ruleta y maratones.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Marquesina">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Marquesina — qué vemos hoy</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" data-act="tab" data-v="discover" aria-label="Marquesina, inicio"><span class="mark"><i></i><i></i><i></i></span>Marquesina</a>
+  <nav class="tabs" id="dtabs" aria-label="Secciones"></nav>
+  <form class="search" id="searchForm" role="search">
+    <span data-ic="search"></span>
+    <input id="q" type="search" placeholder="Buscar película o serie…" autocomplete="off" enterkeyhint="search" aria-label="Buscar">
+    <button type="button" class="clr" data-act="clearq" aria-label="Borrar búsqueda"><span data-ic="x"></span></button>
+  </form>
+  <div class="tools">
+    <div class="seg" id="modeSeg" role="group" aria-label="Modo">
+      <span class="pill"></span>
+      <button data-act="mode" data-v="solo">Solo</button>
+      <button data-act="mode" data-v="pareja">En pareja</button>
+    </div>
+    <button class="icon-btn" data-act="prefs" aria-label="Mis gustos"><span data-ic="sliders"></span><i class="dotn" id="prefsDot"></i></button>
+  </div>
+</header>
+<main id="view"></main>
+<nav class="bottom" id="btabs" aria-label="Secciones"></nav>
+<div id="sheet"></div>
+<canvas id="confetti"></canvas>
+<div id="toast" role="status"></div>
+<script src="catalog.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
