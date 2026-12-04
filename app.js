@@ -179,11 +179,20 @@ function loadPoster(k) {
 }
 function applyPoster(k) {
   const it = byKey(k), u = posterUrl(it), sel = CSS.escape(k);
-  $$(`.poster[data-pk="${sel}"]`).forEach(el => { el.classList.remove('load'); const uu = el.dataset.big ? bigUrl(it) : u; if (uu) { el.style.backgroundImage = `url("${cssu(uu)}")`; el.classList.add('has'); } });
+  $$(`.poster[data-pk="${sel}"]`).forEach(el => { el.classList.remove('load'); const uu = el.dataset.big ? bigUrl(it) : u; if (uu) { el.style.setProperty('--img', `url("${cssu(uu)}")`); el.classList.add('has'); checkFit(el, uu); } });
   $$(`.bg[data-bk="${sel}"]`).forEach(el => { if (u) el.style.backgroundImage = `url("${cssu(u)}")`; });
 }
 const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); loadPoster(e.target.dataset.pk); } }), { rootMargin: '400px' }) : null;
+/* Los pósters que no son verticales (banners, logos) se muestran completos sobre un fondo difuminado */
+const RATIO = {};
+function checkFit(el, u) {
+  if (RATIO[u] !== undefined) { el.classList.toggle('fit', RATIO[u]); return; }
+  const im = new Image();
+  im.onload = () => { const r = im.naturalWidth / im.naturalHeight; RATIO[u] = r < .56 || r > .8; $$('.poster.has').forEach(p => { if (p.style.getPropertyValue('--img').includes(cssu(u))) p.classList.toggle('fit', RATIO[u]); }); };
+  im.src = u;
+}
 function hydrate() {
+  $$('.poster.has[style*="--img"]').forEach(el => { const m = /url\(["']?(.*?)["']?\)/.exec(el.style.getPropertyValue('--img')); if (m) { let u = m[1]; try { u = decodeURI(u); } catch (e) { } checkFit(el, u); } });
   $$('.bg[data-bk]').forEach(el => { const u = posterUrl(byKey(el.dataset.bk)); if (u) el.style.backgroundImage = `url("${cssu(u)}")`; });
   $$('.poster[data-pk]:not(.has)').forEach(el => { el.classList.add('load'); io ? io.observe(el) : loadPoster(el.dataset.pk); }); }
 async function ensureDetails(it) {
@@ -260,7 +269,7 @@ function metaHtml(it) {
 }
 function posterHtml(it, big) {
   const u = big ? bigUrl(it) : posterUrl(it), h = gInfo(it.genres[0]).h;
-  return `<div class="poster${u ? ' has' : ''}" data-pk="${esc(it.key)}"${big ? ' data-big="1"' : ''} style="--h:${h};${u ? `background-image:url('${cssu(u)}')` : ''}"><span class="pf">${gInfo(it.genres[0]).em}</span><span class="pt">${esc(it.title)}</span></div>`;
+  return `<div class="poster${u ? ' has' : ''}" data-pk="${esc(it.key)}"${big ? ' data-big="1"' : ''} style="--h:${h};${u ? `--img:url('${cssu(u)}')` : ''}"><span class="pf">${gInfo(it.genres[0]).em}</span><span class="pt">${esc(it.title)}</span></div>`;
 }
 const inPlan = k => L().items.some(x => x.k === k);
 function tile(r, i) {
@@ -294,7 +303,7 @@ function viewDiscover() {
   if (idxs().every(i => !hasPrefs(S.p[i]))) h += `<div class="nudge"><span><b>Todavía no sé qué te gusta.</b> Marca tus géneros favoritos y el porcentaje de cada título se ajusta a ti${two ? ' y a tu pareja' : ''}.</span><button class="btn sm" data-act="prefs">Elegir géneros</button></div>`;
   if (hero) {
     const it = hero.it;
-    h += `<section class="marquee" style="margin-top:22px"><div class="bg" data-bk="${esc(it.key)}"></div><div class="in">
+    h += `<section class="sunset"><div class="bg" data-bk="${esc(it.key)}"></div><div class="in">
       ${posterHtml(it)}<div><div class="kicker">${two ? `La mejor opción para ${esc(S.p[0].name)} y ${esc(S.p[1].name)}` : 'La mejor opción para hoy'}, ${hero.total}% de match</div>
       <h1>${esc(it.title)}</h1><div class="meta">${metaHtml(it)}${it.rating ? `<b>★ ${it.rating.toFixed(1)}</b>` : ''}<b>${it.genres.join(', ')}</b></div>
       <p class="syn">${esc(it.syn)}</p>
@@ -302,10 +311,24 @@ function viewDiscover() {
       <button class="btn ghost" data-act="plan-add" data-k="${esc(it.key)}">${ic(inPlan(it.key) ? 'check' : 'plus', 'sm')} ${inPlan(it.key) ? 'En tu maratón' : 'Al maratón'}</button>
       <button class="btn ghost" data-act="go-wheel">${ic('wheel', 'sm')} Dejarlo al azar</button></div></div></div></section>`;
   }
-  h += `<h2 class="sec">Más para esta noche <small>${Math.max(0, pool.length - 1)} títulos</small><button class="chip ${S.showSeen ? 'on' : ''}" data-act="toggle-seen">Incluir las que ya vi</button></h2>`;
-  const show = pool.slice(hero ? 1 : 0, S.limit);
+  /* estantes por ánimo: primero los que elegiste hoy, luego los demás */
+  const SHELF = { 'Reír': 'Para reír', 'Adrenalina': 'Con adrenalina', 'Pensar': 'Para pensar', 'Romántico': 'Para enamorarse', 'Miedo': 'Para pasar miedo', 'Emotivo': 'Para emocionarse', 'Relax': 'Para desconectar', 'Aventura': 'De aventura' };
+  const active = Object.keys(MOODS).filter(m => idxs().some(i => S.p[i].moods.includes(m)));
+  const order = [...active, ...Object.keys(MOODS).filter(m => !active.includes(m))];
+  const used = new Set(hero ? [hero.it.key] : []);
+  let shelves = 0;
+  for (const m of order) {
+    if (shelves >= 3) break;
+    const items = pool.filter(r => !used.has(r.it.key) && r.it.moods.includes(m)).slice(0, 10);
+    if (items.length < 4) continue;
+    items.forEach(r => used.add(r.it.key)); shelves++;
+    h += `<section class="shelf"><h2 class="sec">${SHELF[m]}<small>${active.includes(m) ? 'lo que pediste hoy' : ''}</small></h2><div class="rail">${items.map((r, i) => tile(r, i)).join('')}</div></section>`;
+  }
+  const rest = pool.filter(r => !used.has(r.it.key));
+  h += `<h2 class="sec">Todo lo demás <small>${rest.length} títulos</small><button class="chip ${S.showSeen ? 'on' : ''}" data-act="toggle-seen">Incluir las que ya vi</button></h2>`;
+  const show = rest.slice(0, S.limit);
   h += show.length ? gridHtml(show) : `<div class="empty"><b>Nada con esta combinación</b>Cambia el formato o la duración, o quita algún “ni de broma” en Gustos.</div>`;
-  if (pool.length > S.limit) h += `<p style="text-align:center;margin-top:24px"><button class="btn ghost" data-act="more">Ver más títulos</button></p>`;
+  if (rest.length > S.limit) h += `<p style="text-align:center;margin-top:24px"><button class="btn ghost" data-act="more">Ver más títulos</button></p>`;
   return h;
 }
 
@@ -349,20 +372,20 @@ function resultHtml(it) {
     <button class="btn ghost sm" data-act="open" data-k="${esc(it.key)}">Detalles</button>
     <button class="btn ghost sm" data-act="slice-del" data-k="${esc(it.key)}">Descartar</button></div></div></div>`;
 }
-const WCOL = [['#ff6b4a', '#1c1600'], ['#ffd23f', '#1c1600'], ['#58e6b8', '#0a1033'], ['#8fb0ff', '#0a1033'], ['#ff93d0', '#1c1600'], ['#ffffff', '#0a1033']];
+const WCOL = [['#ffb487', '#2a1650'], ['#f08aa8', '#2a1650'], ['#b9a2ff', '#241046'], ['#ffd8a0', '#2a1650'], ['#9fd9d0', '#16303a'], ['#fff1e2', '#2a1650']];
 function drawWheel() {
   const c = $('#wheel'); if (!c) return;
   const items = wheelItems(), dpr = Math.min(window.devicePixelRatio || 1, 2), s = c.clientWidth || 400;
   c.width = c.height = Math.round(s * dpr);
   const g = c.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, s, s);
-  const cs = getComputedStyle(document.body), deep = cs.getPropertyValue('--deep').trim() || '#0a1033';
+  const cs = getComputedStyle(document.body), deep = cs.getPropertyValue('--deep').trim() || '#1d1142';
   const cx = s / 2, cy = s / 2, ring = s / 2 - 2, R = s / 2 - Math.max(26, s * .06), n = items.length;
   g.beginPath(); g.arc(cx, cy, ring, 0, 7); g.fillStyle = deep; g.fill();
   const NB = 28; // bombillas del marco
   for (let i = 0; i < NB; i++) {
     const a = i * 2 * Math.PI / NB, x = cx + (ring - 11) * Math.cos(a), y = cy + (ring - 11) * Math.sin(a), on = (i + bulbT) % 2 === 0;
     g.beginPath(); g.arc(x, y, Math.max(4, s * .0115), 0, 7);
-    g.shadowColor = on ? '#ffd23f' : 'transparent'; g.shadowBlur = on ? 10 : 0; g.fillStyle = on ? '#ffd23f' : '#6b5f2a'; g.fill(); g.shadowBlur = 0;
+    g.shadowColor = on ? '#ffd8a0' : 'transparent'; g.shadowBlur = on ? 12 : 0; g.fillStyle = on ? '#fff0cf' : '#7a5a6e'; g.fill(); g.shadowBlur = 0;
   }
   if (!n) { g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = '#17226a'; g.fill(); g.fillStyle = '#a3aee6'; g.font = '600 16px system-ui'; g.textAlign = 'center'; g.fillText('Sin títulos', cx, cy + s * .2); return; }
   const a = 2 * Math.PI / n;
@@ -372,8 +395,8 @@ function drawWheel() {
     g.strokeStyle = deep; g.lineWidth = 3; g.stroke();
     g.save(); g.translate(cx, cy); g.rotate(st + a / 2); g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillStyle = fg;
     const fs = Math.max(13, Math.min(22, s / (n > 8 ? 22 : 18)));
-    g.font = `800 ${fs}px "Bricolage Grotesque","Arial Narrow",system-ui,sans-serif`; if ('fontStretch' in g) g.fontStretch = 'condensed';
-    const max = R * .62; let t = it.title.toUpperCase(); while (g.measureText(t).width > max && t.length > 4) t = t.slice(0, -2); if (t !== it.title.toUpperCase()) t = t.trimEnd() + '…';
+    g.font = `500 ${fs}px Fraunces,"Iowan Old Style",Georgia,serif`;
+    const max = R * .62; let t = it.title; while (g.measureText(t).width > max && t.length > 4) t = t.slice(0, -2); if (t !== it.title) t = t.trimEnd() + '…';
     g.fillText(t, R - 16, 0); g.restore();
   });
   g.beginPath(); g.arc(cx, cy, R, 0, 7); g.strokeStyle = deep; g.lineWidth = 4; g.stroke();
@@ -399,7 +422,7 @@ function spin() {
 function confetti() {
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
   const c = $('#confetti'); c.width = innerWidth; c.height = innerHeight; const g = c.getContext('2d');
-  const cols = ['#ffd23f', '#ff6b4a', '#58e6b8', '#8fb0ff', '#ff93d0', '#ffffff'];
+  const cols = ['#ffd8a0', '#ffb487', '#f08aa8', '#b9a2ff', '#fff1e2', '#9fd9d0'];
   const ps = Array.from({ length: 150 }, () => ({ x: innerWidth / 2 + (Math.random() - .5) * 240, y: innerHeight * .45, vx: (Math.random() - .5) * 15, vy: -Math.random() * 15 - 3, r: Math.random() * 6 + 3, c: cols[Math.random() * cols.length | 0], rot: Math.random() * 6, vr: (Math.random() - .5) * .4 }));
   const t0 = performance.now(); let prev = t0; (function loop(t) {
     const k = Math.min(3, (t - prev) / 16.7); prev = t; // normaliza por tiempo real
@@ -544,7 +567,7 @@ function renderChrome() {
   $('#btabs').innerHTML = TABS.map(([v, t, i]) => `<button class="${S.tab === v && SR.q.trim().length < 2 ? 'on' : ''}" data-act="tab" data-v="${v}">${ic(i)}<span>${t}${v === 'plan' && planN ? ' ' + planN : ''}</span></button>`).join('');
   $('#modeSeg').classList.toggle('couple', S.mode === 'pareja');
   document.body.dataset.mode = S.mode;
-  const th = $('meta[name=theme-color]'); if (th) th.content = S.mode === 'pareja' ? '#270a2c' : '#0a1033';
+  const th = $('meta[name=theme-color]'); if (th) th.content = S.mode === 'pareja' ? '#3a1556' : '#1f1347';
   $$('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === S.mode));
   $('#prefsDot').classList.toggle('hide', idxs().every(i => hasPrefs(S.p[i])));
   $('#searchForm').classList.toggle('has', !!SR.q);
