@@ -378,7 +378,7 @@ function drawWheel() {
   const items = wheelItems(), dpr = Math.min(window.devicePixelRatio || 1, 2), s = c.clientWidth || 400;
   c.width = c.height = Math.round(s * dpr);
   const g = c.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, s, s);
-  const cs = getComputedStyle(document.body), deep = cs.getPropertyValue('--deep').trim() || '#1d1142';
+  const cs = getComputedStyle(document.body), deep = cs.getPropertyValue('--deep').trim() || '#1c1130';
   const cx = s / 2, cy = s / 2, ring = s / 2 - 2, R = s / 2 - Math.max(26, s * .06), n = items.length;
   g.beginPath(); g.arc(cx, cy, ring, 0, 7); g.fillStyle = deep; g.fill();
   const NB = 28; // bombillas del marco
@@ -387,7 +387,7 @@ function drawWheel() {
     g.beginPath(); g.arc(x, y, Math.max(4, s * .0115), 0, 7);
     g.shadowColor = on ? '#ffd8a0' : 'transparent'; g.shadowBlur = on ? 12 : 0; g.fillStyle = on ? '#fff0cf' : '#7a5a6e'; g.fill(); g.shadowBlur = 0;
   }
-  if (!n) { g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = '#17226a'; g.fill(); g.fillStyle = '#a3aee6'; g.font = '600 16px system-ui'; g.textAlign = 'center'; g.fillText('Sin títulos', cx, cy + s * .2); return; }
+  if (!n) { g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = '#3a2a55'; g.fill(); g.fillStyle = '#cbbad8'; g.font = '600 16px system-ui'; g.textAlign = 'center'; g.fillText('Sin títulos', cx, cy + s * .2); return; }
   const a = 2 * Math.PI / n;
   items.forEach((it, i) => {
     const st = wheelRot + i * a, idx = (n > 1 && i === n - 1 && i % 5 === 0) ? 5 : i % 5, [bg, fg] = WCOL[idx];
@@ -567,7 +567,7 @@ function renderChrome() {
   $('#btabs').innerHTML = TABS.map(([v, t, i]) => `<button class="${S.tab === v && SR.q.trim().length < 2 ? 'on' : ''}" data-act="tab" data-v="${v}">${ic(i)}<span>${t}${v === 'plan' && planN ? ' ' + planN : ''}</span></button>`).join('');
   $('#modeSeg').classList.toggle('couple', S.mode === 'pareja');
   document.body.dataset.mode = S.mode;
-  const th = $('meta[name=theme-color]'); if (th) th.content = S.mode === 'pareja' ? '#3a1556' : '#1f1347';
+  const th = $('meta[name=theme-color]'); if (th) th.content = S.mode === 'pareja' ? '#3b1631' : '#241838';
   $$('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === S.mode));
   $('#prefsDot').classList.toggle('hide', idxs().every(i => hasPrefs(S.p[i])));
   $('#searchForm').classList.toggle('has', !!SR.q);
